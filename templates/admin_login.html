@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jukebox Admin</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1a0a00;
+      font-family: Georgia, serif;
+      color: #f5f0e0;
+    }
+
+    .login-box {
+      background: #2c1304;
+      border: 2px solid #c8922a;
+      border-radius: 12px;
+      padding: 40px 48px;
+      text-align: center;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.8);
+      min-width: 320px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 4px;
+      color: #f0b840;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 0.75rem;
+      letter-spacing: 2px;
+      color: #7a6040;
+      margin-bottom: 28px;
+    }
+
+    .error {
+      color: #ff8080;
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+    }
+
+    input[type="password"] {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 1rem;
+      background: #0d0500;
+      border: 2px solid #5a3a10;
+      border-radius: 6px;
+      color: #f5f0e0;
+      outline: none;
+      margin-bottom: 16px;
+      font-family: Georgia, serif;
+    }
+
+    input[type="password"]:focus {
+      border-color: #c8922a;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-family: Georgia, serif;
+      letter-spacing: 2px;
+      background: linear-gradient(to bottom, #f0b840, #c8922a);
+      border: none;
+      border-radius: 6px;
+      color: #1a0a00;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:active {
+      background: linear-gradient(to bottom, #c8922a, #a07020);
+    }
+  </style>
+</head>
+<body>
+  <div class="login-box">
+    <h1>&#9834; ADMIN &#9834;</h1>
+    <p class="subtitle">JUKEBOX CONTROL PANEL</p>
+    {% if error %}
+      <p class="error">{{ error }}</p>
+    {% endif %}
+    <form method="POST">
+      <input type="password" name="password" placeholder="Password" autofocus autocomplete="current-password">
+      <button type="submit">ENTER</button>
+    </form>
+  </div>
+</body>
+</html>

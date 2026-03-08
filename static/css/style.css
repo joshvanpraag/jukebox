@@ -1,0 +1,505 @@
+/* ── Reset ────────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── Root & body ──────────────────────────────────────────────────────────── */
+html, body {
+  height: 100%;
+  background: #0a0a0a;
+  font-family: Arial, Helvetica, sans-serif;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── Jukebox shell ────────────────────────────────────────────────────────── */
+.jukebox {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: #111;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONTROL PANEL
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.control-panel {
+  flex-shrink: 0;
+  height: 168px;
+  display: flex;
+  align-items: center;
+  padding: 14px 28px;
+  background: linear-gradient(180deg, #2c2c2c 0%, #1c1c1c 60%, #161616 100%);
+  border-bottom: 3px solid #0a0a0a;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.08),
+    0 4px 20px rgba(0,0,0,0.9);
+  /* Subtle brushed-metal stripe texture */
+  position: relative;
+}
+
+.control-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 3px,
+    rgba(255,255,255,0.012) 3px,
+    rgba(255,255,255,0.012) 4px
+  );
+  pointer-events: none;
+}
+
+/* ── LED display unit ─────────────────────────────────────────────────────── */
+.led-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.led-label {
+  font-size: 0.48rem;
+  letter-spacing: 4px;
+  color: #3a3a3a;
+  font-weight: bold;
+}
+
+.led-screen {
+  background: #030a10;
+  border: 3px solid #0d1a26;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 2px 10px rgba(0,0,0,0.95),
+    inset 0 0 30px rgba(0,80,160,0.08),
+    0 0 8px rgba(0,80,160,0.2);
+  padding: 10px 16px 8px;
+  font-family: 'Courier New', 'Lucida Console', 'Monaco', monospace;
+  font-size: 2.6rem;
+  font-weight: bold;
+  letter-spacing: 10px;
+  line-height: 1;
+  color: #00ccff;
+  text-shadow:
+    0 0 4px #00ccff,
+    0 0 10px #0099ff,
+    0 0 22px #0055ff;
+  min-width: 180px;
+  text-align: center;
+  transition: color 0.1s, text-shadow 0.1s;
+}
+
+.led-screen.led-error {
+  color: #ff4444;
+  text-shadow:
+    0 0 4px #ff4444,
+    0 0 10px #ff0000,
+    0 0 22px #aa0000;
+}
+
+.led-screen.led-ok {
+  color: #00ff88;
+  text-shadow:
+    0 0 4px #00ff88,
+    0 0 10px #00cc66,
+    0 0 22px #008844;
+}
+
+/* ── Divider between LED and keypad ───────────────────────────────────────── */
+.panel-divider {
+  width: 2px;
+  height: 100px;
+  background: linear-gradient(180deg, transparent, #3a3a3a 30%, #3a3a3a 70%, transparent);
+  margin: 0 24px;
+  flex-shrink: 0;
+}
+
+/* ── Keypad unit ──────────────────────────────────────────────────────────── */
+.keypad-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(4, 36px);
+  gap: 5px;
+}
+
+.kbtn-gap {
+  width: 44px;
+  height: 36px;
+}
+
+/* ── Physical-style keypad buttons ────────────────────────────────────────── */
+.kbtn {
+  width: 44px;
+  height: 36px;
+  border-radius: 5px;
+  border: 1px solid #0d0d0d;
+  background: linear-gradient(180deg, #3c3c3c 0%, #252525 100%);
+  color: #d8d8d8;
+  font-size: 1.05rem;
+  font-weight: bold;
+  font-family: Arial, sans-serif;
+  cursor: pointer;
+  box-shadow:
+    0 4px 0 #0a0a0a,
+    0 5px 8px rgba(0,0,0,0.6),
+    inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: transform 60ms, box-shadow 60ms;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kbtn:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #0a0a0a,
+    0 2px 4px rgba(0,0,0,0.5),
+    inset 0 2px 4px rgba(0,0,0,0.3);
+}
+
+/* Arrow navigation buttons */
+.arrow-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-left: 4px;
+}
+
+.kbtn-arrow {
+  width: 50px;
+  height: 36px;
+  background: linear-gradient(180deg, #28283c 0%, #16162a 100%);
+  border-color: #0a0a18;
+  color: #8899cc;
+  font-size: 0.9rem;
+  box-shadow:
+    0 4px 0 #060610,
+    0 5px 8px rgba(0,0,0,0.6),
+    inset 0 1px 0 rgba(100,120,255,0.12);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   VIEWING WINDOW
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.viewing-window {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  background: #080808;
+}
+
+.chrome-frame {
+  height: 100%;
+  display: flex;
+  background: #181818;
+  border: 5px solid #2a2a2a;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 40px rgba(0,0,0,0.9),
+    0 0 20px rgba(0,0,0,0.8),
+    inset 0 2px 0 rgba(255,255,255,0.06);
+}
+
+/* ── Chrome centre post ───────────────────────────────────────────────────── */
+.spindle-post {
+  flex-shrink: 0;
+  width: 22px;
+  background: linear-gradient(
+    90deg,
+    #151515 0%,
+    #484848 18%,
+    #aaaaaa 35%,
+    #e0e0e0 50%,
+    #aaaaaa 65%,
+    #484848 82%,
+    #151515 100%
+  );
+  box-shadow: 0 0 12px rgba(0,0,0,0.7);
+  /* Post must sit above the animated panels in z-order */
+  position: relative;
+  z-index: 10;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PANELS
+   Four equal-width vertical panels, each holding one column of 3 album tiles.
+
+   Layout (left → right):
+     #panel-ll  static
+     #panel-lr  flips — transform-origin: left edge
+     [post]
+     #panel-rl  flips — transform-origin: right edge
+     #panel-rr  static
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.jk-panel {
+  flex: 1;
+  min-width: 0;
+  /* Panels must stack in front of each other during the fold */
+  position: relative;
+  z-index: 1;
+}
+
+/*
+ * Each panel contains two layers:
+ *   .panel-grid-back  — static, always visible underneath (position: absolute)
+ *   .panel-flipper    — the element that actually animates (in-flow, on top)
+ *     └ .panel-grid   — front content inside the flipper
+ *
+ * Transform-origin lives on the flipper so only the front layer rotates.
+ * The back layer stays put and is revealed as the flipper sweeps away.
+ */
+.panel-grid-back {
+  position: absolute;
+  inset: 0;
+}
+
+.panel-flipper {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+/* Transform-origin per spindle side — applied to the flipper, not the panel */
+.panel-ll .panel-flipper { transform-origin: right center; }
+.panel-lr .panel-flipper { transform-origin: left center;  }
+.panel-rl .panel-flipper { transform-origin: right center; }
+.panel-rr .panel-flipper { transform-origin: left center;  }
+
+/* ── 1-column × 3-row grid inside each panel ─────────────────────────────── */
+.panel-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  background: #111;  /* visible as the thin gap between tiles */
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PANEL FLIP ANIMATIONS
+   ─────────────────────────────────────────────────────────────────────────
+   perspective() is inlined in each keyframe — this avoids Safari's bug where
+   overflow:hidden on an ancestor flattens descendant 3-D transforms.
+
+   For LR (transform-origin: left center):
+     Navigate forward  → rotateY(0 → +90°): right edge folds INTO screen toward LL
+     Content swaps at edge-on.
+     Navigate forward enter → rotateY(-90° → 0): unfolding back from LL's side,
+       new content reveals as LR returns to its normal position.
+
+   For RL (transform-origin: right center):
+     Mirror of LR — rotateY signs are negated.
+
+   Navigate BACKWARD reverses exit/enter keyframes.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* LR — forward navigation (right edge rotates toward viewer) */
+@keyframes lr-exit-fwd {
+  from { transform: perspective(900px) rotateY(0deg);   }
+  to   { transform: perspective(900px) rotateY(-90deg); }
+}
+@keyframes lr-enter-fwd {
+  from { transform: perspective(900px) rotateY(90deg);  }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+
+/* LR — backward navigation (right edge rotates away from viewer) */
+@keyframes lr-exit-bwd {
+  from { transform: perspective(900px) rotateY(0deg);   }
+  to   { transform: perspective(900px) rotateY(90deg);  }
+}
+@keyframes lr-enter-bwd {
+  from { transform: perspective(900px) rotateY(-90deg); }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+
+/* RL — forward navigation (left edge rotates toward viewer) */
+@keyframes rl-exit-fwd {
+  from { transform: perspective(900px) rotateY(0deg);   }
+  to   { transform: perspective(900px) rotateY(90deg);  }
+}
+@keyframes rl-enter-fwd {
+  from { transform: perspective(900px) rotateY(-90deg); }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+
+/* RL — backward navigation (left edge rotates away from viewer) */
+@keyframes rl-exit-bwd {
+  from { transform: perspective(900px) rotateY(0deg);   }
+  to   { transform: perspective(900px) rotateY(-90deg); }
+}
+@keyframes rl-enter-bwd {
+  from { transform: perspective(900px) rotateY(90deg);  }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+
+/* Animation utility classes applied by JS */
+.anim-lr-exit-fwd  { animation: lr-exit-fwd  350ms ease-in  forwards; }
+.anim-lr-enter-fwd { animation: lr-enter-fwd 350ms ease-out forwards; }
+.anim-lr-exit-bwd  { animation: lr-exit-bwd  350ms ease-in  forwards; }
+.anim-lr-enter-bwd { animation: lr-enter-bwd 350ms ease-out forwards; }
+
+.anim-rl-exit-fwd  { animation: rl-exit-fwd  350ms ease-in  forwards; }
+.anim-rl-enter-fwd { animation: rl-enter-fwd 350ms ease-out forwards; }
+.anim-rl-exit-bwd  { animation: rl-exit-bwd  350ms ease-in  forwards; }
+.anim-rl-enter-bwd { animation: rl-enter-bwd 350ms ease-out forwards; }
+
+/* LL — enter only (horizontal mirror of LR exit, right-edge pivot) */
+@keyframes ll-enter-fwd {
+  from { transform: perspective(900px) rotateY(90deg);  }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+@keyframes ll-enter-bwd {
+  from { transform: perspective(900px) rotateY(-90deg); }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+
+/* RR — enter only (horizontal mirror of RL exit, left-edge pivot) */
+@keyframes rr-enter-fwd {
+  from { transform: perspective(900px) rotateY(-90deg); }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+@keyframes rr-enter-bwd {
+  from { transform: perspective(900px) rotateY(90deg);  }
+  to   { transform: perspective(900px) rotateY(0deg);   }
+}
+
+.anim-ll-enter-fwd { animation: ll-enter-fwd 350ms ease-out forwards; }
+.anim-ll-enter-bwd { animation: ll-enter-bwd 350ms ease-out forwards; }
+.anim-rr-enter-fwd { animation: rr-enter-fwd 350ms ease-out forwards; }
+.anim-rr-enter-bwd { animation: rr-enter-bwd 350ms ease-out forwards; }
+
+/* LL — exit backward (left edge toward viewer, right-center pivot) */
+@keyframes ll-exit-bwd {
+  from { transform: perspective(900px) rotateY(0deg);  }
+  to   { transform: perspective(900px) rotateY(90deg); }
+}
+
+/* RR — exit backward (right edge toward viewer, left-center pivot) */
+@keyframes rr-exit-bwd {
+  from { transform: perspective(900px) rotateY(0deg);   }
+  to   { transform: perspective(900px) rotateY(-90deg); }
+}
+
+.anim-ll-exit-bwd { animation: ll-exit-bwd 350ms ease-in forwards; }
+.anim-rr-exit-bwd { animation: rr-exit-bwd 350ms ease-in forwards; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ALBUM TILE
+   Each tile fills its grid cell. Left portion = info; right portion = art.
+   Both portions are flush to the top and bottom of the tile (no padding gap).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.album-tile {
+  display: flex;
+  overflow: hidden;
+  background: #e8dfc6;
+  outline: 1px solid #b09a70;
+}
+
+.album-tile.tile-empty {
+  background: #141414;
+  outline-color: #1e1e1e;
+}
+
+/* ── Info side (left ~56%) ────────────────────────────────────────────────── */
+.tile-info {
+  flex: 0 0 56%;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 8px;
+  overflow: hidden;
+  background: #f0e8d4;
+  border-right: 1px solid #b09a70;
+}
+
+.album-num {
+  font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #1a0a00;
+  line-height: 1.1;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.tile-songs {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.song-row {
+  display: flex;
+  gap: 4px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.song-num {
+  flex-shrink: 0;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #8a5a18;
+  min-width: 18px;
+}
+
+.song-title {
+  font-size: 0.62rem;
+  color: #1a0800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Art side (right ~44%) ────────────────────────────────────────────────── */
+.tile-art {
+  flex: 0 0 44%;
+  overflow: hidden;
+  background: #1a1a1a;
+  display: flex;
+  align-items: stretch;
+}
+
+.tile-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tile-art-placeholder {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #221a10, #141008);
+  color: #3a2a10;
+  font-family: 'Arial Black', Arial, sans-serif;
+  font-size: 2.4rem;
+  font-weight: 900;
+  letter-spacing: -1px;
+}

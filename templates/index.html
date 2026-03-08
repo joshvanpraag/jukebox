@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Jukebox</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<div class="jukebox">
+
+  <!-- ── Control Panel (above viewing window) ──────────────────────────── -->
+  <div class="control-panel">
+
+    <div class="led-unit">
+      <div class="led-label">SELECT</div>
+      <div class="led-screen" id="led">____</div>
+    </div>
+
+    <div class="panel-divider"></div>
+
+    <div class="keypad-unit">
+      <div class="keypad-grid">
+        <button class="kbtn" data-digit="1">1</button>
+        <button class="kbtn" data-digit="2">2</button>
+        <button class="kbtn" data-digit="3">3</button>
+
+        <button class="kbtn" data-digit="4">4</button>
+        <button class="kbtn" data-digit="5">5</button>
+        <button class="kbtn" data-digit="6">6</button>
+
+        <button class="kbtn" data-digit="7">7</button>
+        <button class="kbtn" data-digit="8">8</button>
+        <button class="kbtn" data-digit="9">9</button>
+
+        <div class="kbtn-gap"></div>
+        <button class="kbtn" data-digit="0">0</button>
+        <div class="kbtn-gap"></div>
+      </div>
+
+      <div class="arrow-col">
+        <button class="kbtn kbtn-arrow" id="btn-prev" aria-label="Previous">&#9664;</button>
+        <button class="kbtn kbtn-arrow" id="btn-next" aria-label="Next">&#9654;</button>
+      </div>
+    </div>
+
+  </div><!-- .control-panel -->
+
+
+  <!-- ── Viewing Window ─────────────────────────────────────────────────── -->
+  <div class="viewing-window">
+    <div class="chrome-frame">
+
+      <!--
+        Four vertical panels — each holds one column of 3 album tiles.
+
+        Left spindle:
+          #panel-ll  — static on all navigations
+          #panel-lr  — flips: pivots on its LEFT edge
+
+        Chrome centre post
+
+        Right spindle:
+          #panel-rl  — flips: pivots on its RIGHT edge
+          #panel-rr  — static on all navigations
+      -->
+
+      <div class="jk-panel panel-ll" id="panel-ll">
+        <div class="panel-grid panel-grid-back" id="grid-ll-back"></div>
+        <div class="panel-flipper" id="flipper-ll">
+          <div class="panel-grid" id="grid-ll"></div>
+        </div>
+      </div>
+
+      <div class="jk-panel panel-lr" id="panel-lr">
+        <div class="panel-grid panel-grid-back" id="grid-lr-back"></div>
+        <div class="panel-flipper" id="flipper-lr">
+          <div class="panel-grid" id="grid-lr"></div>
+        </div>
+      </div>
+
+      <div class="spindle-post"></div>
+
+      <div class="jk-panel panel-rl" id="panel-rl">
+        <div class="panel-grid panel-grid-back" id="grid-rl-back"></div>
+        <div class="panel-flipper" id="flipper-rl">
+          <div class="panel-grid" id="grid-rl"></div>
+        </div>
+      </div>
+
+      <div class="jk-panel panel-rr" id="panel-rr">
+        <div class="panel-grid panel-grid-back" id="grid-rr-back"></div>
+        <div class="panel-flipper" id="flipper-rr">
+          <div class="panel-grid" id="grid-rr"></div>
+        </div>
+      </div>
+
+    </div><!-- .chrome-frame -->
+  </div><!-- .viewing-window -->
+
+</div><!-- .jukebox -->
+
+<script src="/static/js/jukebox.js"></script>
+</body>
+</html>

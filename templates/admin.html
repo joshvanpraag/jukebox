@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jukebox Admin Panel</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:     #111;
+      --panel:  #1e1e1e;
+      --border: #2e2e2e;
+      --gold:   #c8922a;
+      --bright: #f0b840;
+      --cream:  #ddd;
+      --muted:  #666;
+      --red:    #cc3333;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--cream);
+      padding: 24px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+      border-bottom: 2px solid var(--border);
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      letter-spacing: 4px;
+      color: var(--bright);
+      font-weight: 900;
+    }
+
+    .logout-btn {
+      background: none;
+      border: 1px solid var(--muted);
+      color: var(--muted);
+      padding: 7px 16px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      letter-spacing: 1px;
+      font-family: Arial, sans-serif;
+    }
+    .logout-btn:hover { border-color: var(--cream); color: var(--cream); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      max-width: 900px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 22px;
+    }
+
+    .card-title {
+      font-size: 0.6rem;
+      letter-spacing: 3px;
+      color: var(--gold);
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+
+    /* Controls */
+    .controls { display: flex; flex-direction: column; gap: 10px; }
+
+    .ctrl-btn {
+      padding: 13px 18px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-family: Arial, sans-serif;
+      font-weight: bold;
+      letter-spacing: 1px;
+      transition: opacity 0.1s;
+    }
+    .ctrl-btn:active { opacity: 0.7; }
+
+    .btn-gold   { background: linear-gradient(180deg, var(--bright), var(--gold)); color: #0a0a00; }
+    .btn-danger { background: linear-gradient(180deg, #cc4444, #882222); color: #fff; }
+
+    /* Status */
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 8px 0;
+      border-bottom: 1px solid #2a2a2a;
+      font-size: 0.88rem;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-lbl { color: var(--muted); font-size: 0.75rem; letter-spacing: 1px; }
+    .stat-val { color: var(--cream); font-weight: bold; }
+
+    /* Queue */
+    .q-item {
+      display: flex;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid #252525;
+      font-size: 0.84rem;
+      align-items: center;
+    }
+    .q-item:last-child { border-bottom: none; }
+    .q-n    { color: var(--muted); flex-shrink: 0; width: 20px; }
+    .q-code { color: var(--gold); flex-shrink: 0; font-size: 0.75rem; font-family: monospace; }
+    .q-name { flex: 1; }
+    .q-song { color: var(--muted); font-size: 0.78rem; font-style: italic; }
+    .empty  { color: var(--muted); font-style: italic; font-size: 0.84rem; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel);
+      border: 1px solid var(--gold);
+      color: var(--cream);
+      padding: 9px 26px;
+      border-radius: 30px;
+      font-size: 0.85rem;
+      display: none;
+      z-index: 100;
+    }
+
+    #refresh-info {
+      margin-top: 18px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>ADMIN PANEL</h1>
+  <form action="/admin/logout" method="POST" style="margin:0">
+    <button class="logout-btn" type="submit">LOGOUT</button>
+  </form>
+</header>
+
+<div class="grid">
+
+  <!-- Controls -->
+  <div class="card">
+    <div class="card-title">Controls</div>
+    <div class="controls">
+      <button class="ctrl-btn btn-gold"   onclick="act('/admin/skip',          'Skipped current song.')">&#9654;&nbsp; Skip Song</button>
+      <button class="ctrl-btn btn-danger" onclick="act('/admin/clear-queue',   'Queue cleared.')">&#10005;&nbsp; Clear Queue</button>
+      <button class="ctrl-btn btn-danger" onclick="act('/admin/reset-credits', 'All credits reset.')">&#9733;&nbsp; Reset All Credits</button>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="card">
+    <div class="card-title">Status</div>
+
+    <div class="stat-row">
+      <span class="stat-lbl">NOW PLAYING</span>
+      <span class="stat-val">
+        {% if now_playing %}
+          A{{ '%02d'|format(now_playing.album_number) }}/S{{ '%02d'|format(now_playing.song_number) }}
+          &mdash; {{ now_playing.song_title }}
+        {% else %}
+          &mdash;
+        {% endif %}
+      </span>
+    </div>
+
+    <div class="stat-row">
+      <span class="stat-lbl">QUEUE LENGTH</span>
+      <span class="stat-val">{{ queue | length }}</span>
+    </div>
+
+    <div class="stat-row">
+      <span class="stat-lbl">ACTIVE SESSIONS</span>
+      <span class="stat-val">{{ n_sessions }}</span>
+    </div>
+
+    <div class="stat-row">
+      <span class="stat-lbl">CREDITS PER SESSION</span>
+      <span class="stat-val">{{ default_credits }}</span>
+    </div>
+  </div>
+
+  <!-- Queue list (full width) -->
+  <div class="card" style="grid-column: 1 / -1;">
+    <div class="card-title">Upcoming Queue</div>
+
+    {% if queue %}
+      {% for item in queue %}
+        <div class="q-item">
+          <span class="q-n">{{ loop.index }}</span>
+          <span class="q-code">A{{ '%02d'|format(item.album_number) }}/S{{ '%02d'|format(item.song_number) }}</span>
+          <span class="q-name">{{ item.album_name }}</span>
+          <span class="q-song">{{ item.song_title }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="empty">Queue is empty.</p>
+    {% endif %}
+  </div>
+
+</div>
+
+<p id="refresh-info">Page auto-refreshes every 5 seconds.</p>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  async function act(url, msg) {
+    try {
+      const r = await fetch(url, { method: 'POST' });
+      const d = await r.json();
+      showToast(r.ok ? msg : (d.error || 'Error'));
+      if (r.ok) setTimeout(() => location.reload(), 900);
+    } catch { showToast('Request failed'); }
+  }
+
+  function showToast(m) {
+    const el = document.getElementById('toast');
+    el.textContent = m;
+    el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 2500);
+  }
+
+  setTimeout(() => location.reload(), 5000);
+</script>
+
+</body>
+</html>
