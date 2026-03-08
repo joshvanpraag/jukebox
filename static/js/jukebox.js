@@ -104,6 +104,21 @@ function buildTile(album) {
   numEl.textContent = String(album.number).padStart(2, '0');
   info.appendChild(numEl);
 
+  const headerEl = document.createElement('div');
+  headerEl.className = 'album-header';
+
+  const artistEl = document.createElement('div');
+  artistEl.className = 'album-artist';
+  artistEl.textContent = album.artist || '';
+
+  const nameEl = document.createElement('div');
+  nameEl.className = 'album-name';
+  nameEl.textContent = album.name || '';
+
+  headerEl.appendChild(artistEl);
+  headerEl.appendChild(nameEl);
+  info.appendChild(headerEl);
+
   const songsEl = document.createElement('div');
   songsEl.className = 'tile-songs';
   album.songs.forEach(s => {

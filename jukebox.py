@@ -13,6 +13,7 @@ Music directory layout:
         ...
 """
 
+import json
 import logging
 import re
 import socket
@@ -43,6 +44,50 @@ log = logging.getLogger(__name__)
 # ── Shared state ─────────────────────────────────────────────────────────────
 
 albums: list[dict] = []         # read-only after startup
+
+# ── Sort state ────────────────────────────────────────────────────────────────
+
+_SORT_FILE = Path(__file__).with_name("sort_order.json")
+sort_mode: str       = "alpha"   # "alpha" | "manual"
+sort_order: list[int] = []       # album numbers in manual display order
+sort_lock = threading.Lock()
+
+
+def _load_sort() -> None:
+    global sort_mode, sort_order
+    try:
+        data = json.loads(_SORT_FILE.read_text())
+        sort_mode  = data.get("mode", "alpha")
+        sort_order = [int(n) for n in data.get("order", [])]
+    except Exception:
+        sort_mode, sort_order = "alpha", []
+
+
+def _save_sort() -> None:
+    _SORT_FILE.write_text(json.dumps({"mode": sort_mode, "order": sort_order}))
+
+
+def _sorted_albums() -> list[dict]:
+    """Return albums in the current display order."""
+    alpha = sorted(albums, key=lambda a: (a["artist"].lower(), a["name"].lower()))
+    with sort_lock:
+        mode  = sort_mode
+        order = list(sort_order)
+    if mode != "manual" or not order:
+        return alpha
+    by_num = {a["number"]: a for a in albums}
+    seen: set[int] = set()
+    result: list[dict] = []
+    for num in order:
+        if num in by_num and num not in seen:
+            result.append(by_num[num])
+            seen.add(num)
+    # Append any albums added since the order was last saved
+    for a in alpha:
+        if a["number"] not in seen:
+            result.append(a)
+    return result
+
 
 user_credits: dict[str, int] = {}
 credits_lock = threading.Lock()
@@ -113,8 +158,12 @@ def _scan_subdir_album(subdir: Path, num: int, name: str) -> dict | None:
     for mp3 in sorted(subdir.glob("*.mp3")):
         song_auto += 1
         id3_title, id3_artist = _read_id3(mp3)
+        mf = _FLAT_RE.match(mp3.stem)
         ms = _SONG_RE.match(mp3.stem)
-        if ms:
+        if mf:
+            snum     = int(mf.group(1))
+            fn_title = mf.group(3).strip()
+        elif ms:
             snum     = int(ms.group(1))
             fn_title = ms.group(2).strip()
         else:
@@ -352,7 +401,7 @@ def index():
 
 @app.route("/api/albums")
 def api_albums():
-    """Return all albums with song lists (no filesystem paths)."""
+    """Return all albums with song lists (no filesystem paths), in display order."""
     safe = [
         dict(
             number  = a["number"],
@@ -361,7 +410,7 @@ def api_albums():
             has_art = a["art_path"] is not None,
             songs   = [dict(number=s["number"], title=s["title"]) for s in a["songs"]],
         )
-        for a in albums
+        for a in _sorted_albums()
     ]
     return jsonify(safe)
 
@@ -511,6 +560,38 @@ def admin_logout():
     return redirect(url_for("admin_login"))
 
 
+@app.route("/admin/sort", methods=["GET"])
+def admin_get_sort():
+    if not _admin_ok(): return jsonify(error="Unauthorized"), 401
+    with sort_lock:
+        mode  = sort_mode
+        order = list(sort_order)
+    album_list = [
+        dict(number=a["number"], name=a["name"], artist=a["artist"])
+        for a in _sorted_albums()
+    ]
+    return jsonify(mode=mode, order=order, albums=album_list)
+
+
+@app.route("/admin/sort", methods=["POST"])
+def admin_set_sort():
+    global sort_mode, sort_order
+    if not _admin_ok(): return jsonify(error="Unauthorized"), 401
+    data = request.get_json(silent=True) or {}
+    mode  = data.get("mode", "alpha")
+    order = data.get("order", [])
+    if mode not in ("alpha", "manual"):
+        return jsonify(error="INVALID"), 400
+    valid_nums = {a["number"] for a in albums}
+    order = [int(n) for n in order if int(n) in valid_nums]
+    with sort_lock:
+        sort_mode  = mode
+        sort_order = order
+    _save_sort()
+    log.info("Sort mode set to '%s' (%d albums in order).", mode, len(order))
+    return jsonify(ok=True)
+
+
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def _local_ip() -> str:
@@ -526,6 +607,7 @@ def _local_ip() -> str:
 
 if __name__ == "__main__":
     albums = scan_albums(Path(config.MUSIC_DIR))
+    _load_sort()
     engine.start()
 
     ip = _local_ip()

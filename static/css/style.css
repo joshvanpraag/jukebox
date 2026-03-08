@@ -252,10 +252,22 @@ html, body {
      #panel-rr  static
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/*
+ * Each spindle side is a flex child of .chrome-frame.
+ * overflow: hidden clips 3D-transformed flippers to this half of the screen
+ * so animations never visually cross the centre post.
+ */
+.spindle-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
 .jk-panel {
   flex: 1;
   min-width: 0;
-  /* Panels must stack in front of each other during the fold */
   position: relative;
   z-index: 1;
 }
@@ -443,7 +455,33 @@ html, body {
   color: #1a0a00;
   line-height: 1.1;
   flex-shrink: 0;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.album-header {
+  flex-shrink: 0;
+  margin-bottom: 6px;
+  overflow: hidden;
+}
+
+.album-artist {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #5a3a08;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.album-name {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #1a0800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
 }
 
 .tile-songs {

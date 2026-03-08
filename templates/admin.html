@@ -149,6 +149,89 @@
       color: var(--muted);
       font-style: italic;
     }
+
+    /* ── Sort card ──────────────────────────────────────────────────────── */
+
+    .sort-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .sort-toggle button {
+      padding: 9px 20px;
+      border: none;
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-family: Arial, sans-serif;
+      font-weight: bold;
+      letter-spacing: 2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .sort-toggle button:first-child { border-right: 1px solid var(--border); }
+    .sort-toggle button.active {
+      background: linear-gradient(180deg, var(--bright), var(--gold));
+      color: #0a0a00;
+    }
+
+    .album-list {
+      list-style: none;
+      margin: 4px 0 14px;
+      max-height: 420px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    .album-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-bottom: 1px solid #252525;
+      cursor: grab;
+      user-select: none;
+      font-size: 0.84rem;
+      transition: background 0.1s;
+    }
+    .album-row:last-child { border-bottom: none; }
+    .album-row:hover  { background: #252515; }
+    .album-row.drag-over { background: #2a2a18; outline: 1px dashed var(--gold); }
+    .album-row.dragging  { opacity: 0.35; }
+
+    .drag-handle {
+      color: var(--muted);
+      font-size: 1rem;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+    .row-num    { color: var(--gold); font-size: 0.72rem; font-family: monospace; flex-shrink: 0; min-width: 26px; }
+    .row-artist { color: var(--muted); flex-shrink: 0; }
+    .row-name   { flex: 1; color: var(--cream); }
+
+    .sort-mode-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .sort-mode-desc strong { color: var(--cream); }
+
+    #sort-dirty-msg {
+      font-size: 0.72rem;
+      color: var(--bright);
+      font-style: italic;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .sort-save-btn {
+      width: 100%;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -222,6 +305,27 @@
     {% endif %}
   </div>
 
+  <!-- Album Order (full width) -->
+  <div class="card" style="grid-column: 1 / -1;">
+    <div class="card-title">Album Order</div>
+
+    <div class="sort-toggle">
+      <button id="btn-alpha"  class="active" onclick="setSortMode('alpha')">ALPHABETICAL</button>
+      <button id="btn-manual"               onclick="setSortMode('manual')">MANUAL</button>
+    </div>
+
+    <div id="alpha-section">
+      <p class="sort-mode-desc">Albums are sorted automatically by artist and title. Switch to <strong>MANUAL</strong> to drag them into a custom order.</p>
+    </div>
+
+    <div id="manual-section" style="display:none">
+      <p class="sort-mode-desc">Drag rows to reorder. Changes take effect for all users after you save.</p>
+      <ul class="album-list" id="album-list"></ul>
+      <p id="sort-dirty-msg">Unsaved changes — auto-refresh paused.</p>
+      <button class="ctrl-btn btn-gold sort-save-btn" onclick="saveSort()">SAVE ORDER</button>
+    </div>
+  </div>
+
 </div>
 
 <p id="refresh-info">Page auto-refreshes every 5 seconds.</p>
@@ -229,6 +333,8 @@
 <div class="toast" id="toast"></div>
 
 <script>
+  /* ── General admin helpers ─────────────────────────────────────────────── */
+
   async function act(url, msg) {
     try {
       const r = await fetch(url, { method: 'POST' });
@@ -245,7 +351,146 @@
     setTimeout(() => { el.style.display = 'none'; }, 2500);
   }
 
-  setTimeout(() => location.reload(), 5000);
+  /* ── Sort card ─────────────────────────────────────────────────────────── */
+
+  let sortMode  = 'alpha';
+  let albumData = [];   // [{number, name, artist}, ...] in current display order
+  let sortDirty = false;
+  let dragSrc   = null;
+
+  let refreshTimer = null;
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    if (!sortDirty) refreshTimer = setTimeout(() => location.reload(), 5000);
+  }
+  scheduleRefresh();
+
+  async function loadSort() {
+    try {
+      const r = await fetch('/admin/sort');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      sortMode  = d.mode;
+      albumData = d.albums;
+    } catch (e) {
+      console.error('loadSort failed — defaulting to alpha display:', e);
+      sortMode  = 'alpha';
+      albumData = [];
+    }
+    renderToggle();
+    if (sortMode === 'manual') renderList();
+  }
+
+  function renderToggle() {
+    document.getElementById('btn-alpha') .classList.toggle('active', sortMode === 'alpha');
+    document.getElementById('btn-manual').classList.toggle('active', sortMode === 'manual');
+    document.getElementById('alpha-section') .style.display = sortMode === 'alpha'  ? '' : 'none';
+    document.getElementById('manual-section').style.display = sortMode === 'manual' ? '' : 'none';
+  }
+
+  function renderList() {
+    const ul = document.getElementById('album-list');
+    ul.innerHTML = '';
+    albumData.forEach(a => {
+      const li = document.createElement('li');
+      li.className       = 'album-row';
+      li.draggable       = true;
+      li.dataset.num     = a.number;
+      li.innerHTML =
+        '<span class="drag-handle">&#8801;</span>' +
+        '<span class="row-num">' + String(a.number).padStart(2, '0') + '</span>' +
+        '<span class="row-artist">' + esc(a.artist) + '</span>' +
+        '<span class="row-name">' + esc(a.name) + '</span>';
+
+      li.addEventListener('dragstart', function(e) {
+        dragSrc = this;
+        e.dataTransfer.effectAllowed = 'move';
+        setTimeout(() => this.classList.add('dragging'), 0);
+      });
+      li.addEventListener('dragend', function() {
+        this.classList.remove('dragging');
+        ul.querySelectorAll('.album-row').forEach(r => r.classList.remove('drag-over'));
+      });
+      li.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        ul.querySelectorAll('.album-row').forEach(r => r.classList.remove('drag-over'));
+        if (this !== dragSrc) this.classList.add('drag-over');
+      });
+      li.addEventListener('dragleave', function() {
+        this.classList.remove('drag-over');
+      });
+      li.addEventListener('drop', function(e) {
+        e.preventDefault();
+        if (!dragSrc || dragSrc === this) return;
+        this.classList.remove('drag-over');
+
+        const srcNum = parseInt(dragSrc.dataset.num, 10);
+        const tgtNum = parseInt(this.dataset.num, 10);
+        const srcIdx = albumData.findIndex(a => a.number === srcNum);
+        const tgtIdx = albumData.findIndex(a => a.number === tgtNum);
+        if (srcIdx === -1 || tgtIdx === -1) return;
+
+        // Move srcIdx to tgtIdx
+        const [moved] = albumData.splice(srcIdx, 1);
+        albumData.splice(tgtIdx, 0, moved);
+
+        markDirty();
+        renderList();
+      });
+
+      ul.appendChild(li);
+    });
+  }
+
+  function markDirty() {
+    sortDirty = true;
+    document.getElementById('sort-dirty-msg').style.display = '';
+    clearTimeout(refreshTimer);   // pause auto-refresh until saved
+  }
+
+  function setSortMode(mode) {
+    if (mode === sortMode) return;
+    sortMode = mode;
+    renderToggle();
+    if (mode === 'manual') {
+      renderList();
+      markDirty();
+    } else {
+      // Switching to alpha — save immediately (no reorder to configure)
+      saveSort();
+    }
+  }
+
+  async function saveSort() {
+    const order = albumData.map(a => a.number);
+    try {
+      const r = await fetch('/admin/sort', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ mode: sortMode, order }),
+      });
+      const d = await r.json();
+      if (r.ok) {
+        sortDirty = false;
+        document.getElementById('sort-dirty-msg').style.display = 'none';
+        showToast('Order saved.');
+        scheduleRefresh();
+      } else {
+        showToast(d.error || 'Save failed.');
+      }
+    } catch { showToast('Save failed.'); }
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  loadSort();
 </script>
 
 </body>
