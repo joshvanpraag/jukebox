@@ -62,6 +62,7 @@ async function init() {
     totalPages = Math.max(1, Math.ceil(albums.length / ALBUMS_PER_PAGE));
     renderPanels();
     syncBackGrids();
+    updatePageDisplay();
   } catch (err) {
     ledSet('ERR ', 'error');
     console.error('Failed to load albums:', err);
@@ -82,6 +83,14 @@ async function init() {
   });
   document.getElementById('btn-prev').addEventListener('click', () => navigate(-1));
   document.getElementById('btn-next').addEventListener('click', () => navigate(+1));
+
+  // Fix buttons getting stuck in pressed state on touch devices
+  document.querySelectorAll('.kbtn').forEach(btn => {
+    btn.addEventListener('pointerdown',   () => btn.classList.add('pressed'));
+    btn.addEventListener('pointerup',     () => btn.classList.remove('pressed'));
+    btn.addEventListener('pointercancel', () => btn.classList.remove('pressed'));
+    btn.addEventListener('pointerleave',  () => btn.classList.remove('pressed'));
+  });
 }
 
 /* ── Panel rendering ─────────────────────────────────────────────────────── */
@@ -237,6 +246,7 @@ function navigate(dir) {
     // Advance page — updates all front grids.
     currentPage = target;
     renderPanels();
+    updatePageDisplay();
 
     /*
      * Phase 2 — the entering flippers animate in as the "other side".
@@ -333,6 +343,7 @@ async function submitSelection(albumNum, songNum) {
     playSound('accept');
     ledFlash('THKU', 'ok', 1600);
     if (data.cooldown_seconds > 0) startCooldown(data.cooldown_seconds);
+    refreshStatus();
 
   } catch {
     ledFlash('ERR ', 'error', 2200);
@@ -377,6 +388,59 @@ function ledFlash(text, cls, ms) {
   ledResetTimer = setTimeout(() => ledSet('____'), ms);
 }
 
+/* ── Now-playing display ─────────────────────────────────────────────────── */
+
+const npTrackEl   = document.getElementById('np-track');
+const npArtistEl  = document.getElementById('np-artist');
+const npCreditsEl = document.getElementById('np-credits');
+const npPageEl    = document.getElementById('np-page');
+
+function setNpLine(el, text) {
+  const inner = el.querySelector('.np-line-inner');
+  inner.textContent = text || '';
+  el.classList.remove('scrolling');
+  requestAnimationFrame(() => {
+    const overflow = inner.offsetWidth - el.clientWidth;
+    if (overflow > 0) {
+      el.style.setProperty('--np-scroll', `-${overflow}px`);
+      el.classList.add('scrolling');
+    }
+  });
+}
+
+function updateNowPlaying(np) {
+  if (np && np.song_title) {
+    setNpLine(npTrackEl,  np.song_title);
+    setNpLine(npArtistEl, np.artist || np.album_name || '');
+  } else {
+    setNpLine(npTrackEl,  '');
+    setNpLine(npArtistEl, '');
+  }
+}
+
+function updateCredits(credits) {
+  npCreditsEl.textContent = 'Credits ' + String(credits).padStart(2, '0');
+}
+
+function updatePageDisplay() {
+  npPageEl.textContent = 'Page ' + (currentPage + 1) + '/' + totalPages;
+}
+
+async function refreshStatus() {
+  try {
+    const res = await fetch('/api/status');
+    if (res.ok) {
+      const data = await res.json();
+      updateNowPlaying(data.now_playing);
+      updateCredits(data.credits);
+    }
+  } catch { /* non-fatal */ }
+}
+
 /* ── Boot ────────────────────────────────────────────────────────────────── */
 
-document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', () => {
+  init();
+  refreshStatus();
+  setInterval(refreshStatus, 3000);
+});

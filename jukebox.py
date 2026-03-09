@@ -505,11 +505,11 @@ def api_queue_add():
 
     album = next((a for a in albums if a["number"] == album_num), None)
     if not album:
-        return jsonify(error="NO ALBUM"), 404
+        return jsonify(error="VOID"), 404
 
     song = next((s for s in album["songs"] if s["number"] == song_num), None)
     if not song:
-        return jsonify(error="NO SONG"), 404
+        return jsonify(error="VOID"), 404
 
     with queue_lock:
         if len(play_queue) >= config.MAX_QUEUE_SIZE:
@@ -519,6 +519,7 @@ def api_queue_add():
             album_name   = album["name"],
             song_number  = song["number"],
             song_title   = song["title"],
+            artist       = song["artist"] or album["artist"],
             path         = song["path"],
         ))
 
