@@ -82,6 +82,41 @@
     /* Controls */
     .controls { display: flex; flex-direction: column; gap: 10px; }
 
+    /* Credits input in status card */
+    .credits-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .credits-field input[type="number"] {
+      width: 52px;
+      background: #111;
+      border: 1px solid var(--border);
+      color: var(--cream);
+      padding: 4px 6px;
+      border-radius: 4px;
+      font-size: 0.9rem;
+      font-family: Arial, sans-serif;
+      font-weight: bold;
+      text-align: center;
+      -moz-appearance: textfield;
+    }
+    .credits-field input[type="number"]::-webkit-inner-spin-button,
+    .credits-field input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .credits-field button {
+      background: linear-gradient(180deg, var(--bright), var(--gold));
+      border: none;
+      color: #0a0a00;
+      padding: 4px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.72rem;
+      font-weight: bold;
+      font-family: Arial, sans-serif;
+      letter-spacing: 1px;
+    }
+    .credits-field button:active { opacity: 0.7; }
+
     .ctrl-btn {
       padding: 13px 18px;
       border: none;
@@ -251,7 +286,6 @@
     <div class="controls">
       <button class="ctrl-btn btn-gold"   onclick="act('/admin/skip',          'Skipped current song.')">&#9654;&nbsp; Skip Song</button>
       <button class="ctrl-btn btn-danger" onclick="act('/admin/clear-queue',   'Queue cleared.')">&#10005;&nbsp; Clear Queue</button>
-      <button class="ctrl-btn btn-danger" onclick="act('/admin/reset-credits', 'All credits reset.')">&#9733;&nbsp; Reset All Credits</button>
     </div>
   </div>
 
@@ -283,7 +317,12 @@
 
     <div class="stat-row">
       <span class="stat-lbl">CREDITS PER SESSION</span>
-      <span class="stat-val">{{ default_credits }}</span>
+      <span class="stat-val">
+        <span class="credits-field">
+          <input type="number" id="credits-input" min="1" max="99" value="{{ default_credits }}">
+          <button onclick="setDefaultCredits()">SET</button>
+        </span>
+      </span>
     </div>
   </div>
 
@@ -334,6 +373,20 @@
 
 <script>
   /* ── General admin helpers ─────────────────────────────────────────────── */
+
+  async function setDefaultCredits() {
+    const val = parseInt(document.getElementById('credits-input').value, 10);
+    if (isNaN(val) || val < 1 || val > 99) { showToast('Enter a number 1–99.'); return; }
+    try {
+      const r = await fetch('/admin/set-default-credits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credits: val }),
+      });
+      const d = await r.json();
+      showToast(r.ok ? `Credits per session set to ${val}.` : (d.error || 'Error'));
+    } catch { showToast('Request failed'); }
+  }
 
   async function act(url, msg) {
     try {

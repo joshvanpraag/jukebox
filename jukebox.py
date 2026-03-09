@@ -15,6 +15,7 @@ Music directory layout:
 
 import json
 import logging
+import math
 import re
 import socket
 import threading
@@ -90,15 +91,19 @@ def _sorted_albums() -> list[dict]:
 
 
 user_credits: dict[str, int] = {}
+user_cooldown_until: dict[str, float] = {}   # sid -> unix timestamp (0 = no cooldown)
 credits_lock = threading.Lock()
+
+current_default_credits: int = config.DEFAULT_CREDITS   # admin-adjustable at runtime
 
 play_queue: list[dict] = []
 queue_lock = threading.Lock()
 
 # ── Album scanner ─────────────────────────────────────────────────────────────
 
-_DIR_RE  = re.compile(r"^(\d+)\s*[-–]\s*(.+)$")
-_SONG_RE = re.compile(r"^(\d+)\s*[-–]\s*(.+)$")
+_DIR_RE      = re.compile(r"^(\d+)\s*[-–]\s*(.+)$")
+_DIR_ART_RE  = re.compile(r"^(.+?)\s*[-–]\s*(.+)$")
+_SONG_RE     = re.compile(r"^(\d+)\s*[-–]\s*(.+)$")
 _ART_NAMES = (
     "cover.jpg", "cover.jpeg", "cover.png",
     "folder.jpg", "folder.jpeg", "folder.png",
@@ -144,7 +149,7 @@ def _read_album_tag(path: Path) -> str | None:
     return None
 
 
-def _scan_subdir_album(subdir: Path, num: int, name: str) -> dict | None:
+def _scan_subdir_album(subdir: Path, num: int, name: str, folder_artist: str = "") -> dict | None:
     """Scan a single album subdirectory and return an album dict."""
     art_path: str | None = None
     for art_name in _ART_NAMES:
@@ -181,10 +186,11 @@ def _scan_subdir_album(subdir: Path, num: int, name: str) -> dict | None:
         log.warning("Album '%s' has no MP3 files — skipping.", subdir.name)
         return None
 
+    id3_artist = _album_artist(subdir)
     return dict(
         number   = num,
         name     = name,
-        artist   = _album_artist(subdir),
+        artist   = id3_artist or folder_artist,
         art_path = art_path,
         songs    = songs,
     )
@@ -280,15 +286,21 @@ def scan_albums(music_dir: Path) -> list[dict]:
     # ── Subdirectory albums (primary) ─────────────────────────────────────────
     for subdir in sorted(d for d in music_dir.iterdir() if d.is_dir()):
         m = _DIR_RE.match(subdir.name)
+        folder_artist = ""
         if m:
             num  = int(m.group(1))
             name = m.group(2).strip()
         else:
             auto_num += 1
             num  = auto_num
-            name = subdir.name
+            ma = _DIR_ART_RE.match(subdir.name)
+            if ma:
+                folder_artist = ma.group(1).strip()
+                name          = ma.group(2).strip()
+            else:
+                name = subdir.name
 
-        album = _scan_subdir_album(subdir, num, name)
+        album = _scan_subdir_album(subdir, num, name, folder_artist)
         if album:
             result.append(album)
             auto_num = max(auto_num, num)
@@ -387,7 +399,17 @@ def _set_credits(sid: str, v: int) -> None:
 
 def _ensure_credits(sid: str) -> None:
     with credits_lock:
-        user_credits.setdefault(sid, config.DEFAULT_CREDITS)
+        user_credits.setdefault(sid, current_default_credits)
+
+
+def _maybe_restore_credits(sid: str) -> None:
+    """If this session's cooldown has expired, restore credits."""
+    now = time.time()
+    with credits_lock:
+        cooldown_until = user_cooldown_until.get(sid, 0)
+        if 0 < cooldown_until <= now:
+            user_cooldown_until[sid] = 0
+            user_credits[sid] = current_default_credits
 
 
 # ── Public routes ─────────────────────────────────────────────────────────────
@@ -427,12 +449,17 @@ def album_art(num: int):
 def api_status():
     sid = _sid()
     _ensure_credits(sid)
+    _maybe_restore_credits(sid)
+    now = time.time()
+    with credits_lock:
+        cooldown_until = user_cooldown_until.get(sid, 0)
+    cooldown_seconds = max(0, int(math.ceil(cooldown_until - now))) if cooldown_until > now else 0
     np = engine.now_playing
     with queue_lock:
         q = list(play_queue)
     return jsonify(
-        now_playing = np,
-        queue       = [
+        now_playing      = np,
+        queue            = [
             dict(
                 album_number = i["album_number"],
                 album_name   = i["album_name"],
@@ -441,8 +468,9 @@ def api_status():
             )
             for i in q
         ],
-        credits     = _get_credits(sid),
-        max_credits = config.DEFAULT_CREDITS,
+        credits          = _get_credits(sid),
+        max_credits      = current_default_credits,
+        cooldown_seconds = cooldown_seconds,
     )
 
 
@@ -450,8 +478,18 @@ def api_status():
 def api_queue_add():
     sid = _sid()
     _ensure_credits(sid)
-    credits = _get_credits(sid)
+    _maybe_restore_credits(sid)
 
+    # Check if session is in cooldown
+    now = time.time()
+    with credits_lock:
+        cooldown_until = user_cooldown_until.get(sid, 0)
+    if cooldown_until > now:
+        secs_left = cooldown_until - now
+        mins_left = math.ceil(secs_left / 60)
+        return jsonify(error=f"{mins_left}MIN", cooldown=True, cooldown_seconds=int(secs_left)), 403
+
+    credits = _get_credits(sid)
     if credits <= 0:
         return jsonify(error="NO CREDIT"), 403
 
@@ -486,11 +524,24 @@ def api_queue_add():
 
     new_credits = credits - 1
     _set_credits(sid, new_credits)
-    log.info(
-        "Session %s…  queued A%02d/S%02d (%d credit(s) left)",
-        sid[:8], album_num, song_num, new_credits,
-    )
-    return jsonify(ok=True, credits=new_credits)
+
+    # Start cooldown when credits reach zero
+    cooldown_secs = 0
+    if new_credits == 0:
+        cooldown_secs = current_default_credits * 60
+        with credits_lock:
+            user_cooldown_until[sid] = time.time() + cooldown_secs
+        log.info(
+            "Session %s…  queued A%02d/S%02d (0 credits — cooldown started, %d min)",
+            sid[:8], album_num, song_num, current_default_credits,
+        )
+    else:
+        log.info(
+            "Session %s…  queued A%02d/S%02d (%d credit(s) left)",
+            sid[:8], album_num, song_num, new_credits,
+        )
+
+    return jsonify(ok=True, credits=new_credits, cooldown_seconds=cooldown_secs)
 
 
 # ── Admin routes ──────────────────────────────────────────────────────────────
@@ -526,7 +577,7 @@ def admin_panel():
         now_playing     = np,
         queue           = q,
         n_sessions      = n_sessions,
-        default_credits = config.DEFAULT_CREDITS,
+        default_credits = current_default_credits,
     )
 
 
@@ -546,12 +597,20 @@ def admin_clear_queue():
     return jsonify(ok=True)
 
 
-@app.route("/admin/reset-credits", methods=["POST"])
-def admin_reset_credits():
+@app.route("/admin/set-default-credits", methods=["POST"])
+def admin_set_default_credits():
+    global current_default_credits
     if not _admin_ok(): return jsonify(error="Unauthorized"), 401
-    with credits_lock:
-        user_credits.clear()
-    return jsonify(ok=True)
+    data = request.get_json(silent=True) or {}
+    try:
+        n = int(data.get("credits", 0))
+        if n < 1 or n > 99:
+            return jsonify(error="INVALID"), 400
+    except (TypeError, ValueError):
+        return jsonify(error="INVALID"), 400
+    current_default_credits = n
+    log.info("Default credits set to %d by admin.", n)
+    return jsonify(ok=True, credits=n)
 
 
 @app.route("/admin/logout", methods=["POST"])

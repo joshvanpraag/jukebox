@@ -24,6 +24,22 @@ const ALBUMS_PER_PAGE = 12;
 const ANIM_MS         = 350;
 const INPUT_LEN       = 4;
 
+/* ── Sound engine ────────────────────────────────────────────────────────── */
+
+const SOUNDS = {};
+['digit', 'arrow', 'cooldown', 'accept'].forEach(name => {
+  const a = new Audio(`/static/sounds/${name}.mp3`);
+  a.preload = 'auto';
+  SOUNDS[name] = a;
+});
+
+function playSound(name) {
+  const snd = SOUNDS[name];
+  if (!snd) return;
+  snd.currentTime = 0;
+  snd.play().catch(() => {});
+}
+
 /* ── State ───────────────────────────────────────────────────────────────── */
 
 let albums      = [];
@@ -31,6 +47,10 @@ let currentPage = 0;
 let totalPages  = 0;
 let inputBuf    = '';
 let isAnimating = false;
+
+// Cooldown state
+let cooldownEndsAt = null;   // Date.now() ms when cooldown expires (null = no cooldown)
+let cooldownTimer  = null;   // setTimeout handle
 
 /* ── Initialisation ──────────────────────────────────────────────────────── */
 
@@ -47,6 +67,15 @@ async function init() {
     console.error('Failed to load albums:', err);
     return;
   }
+
+  // Restore any in-progress cooldown from the server (handles page refresh mid-cooldown)
+  try {
+    const sr = await fetch('/api/status');
+    if (sr.ok) {
+      const sd = await sr.json();
+      if (sd.cooldown_seconds > 0) startCooldown(sd.cooldown_seconds);
+    }
+  } catch { /* non-fatal */ }
 
   document.querySelectorAll('.kbtn[data-digit]').forEach(btn => {
     btn.addEventListener('click', () => pressDigit(btn.dataset.digit));
@@ -168,6 +197,8 @@ function navigate(dir) {
   const target = currentPage + dir;
   if (target < 0 || target >= totalPages) return;
 
+  playSound('arrow');
+
   isAnimating = true;
 
   const flipLL = document.getElementById('flipper-ll');
@@ -252,7 +283,18 @@ function navigate(dir) {
 /* ── Keypad input ────────────────────────────────────────────────────────── */
 
 function pressDigit(digit) {
+  // If in cooldown, show remaining time and block input
+  if (cooldownEndsAt !== null) {
+    const secsLeft = Math.max(0, (cooldownEndsAt - Date.now()) / 1000);
+    const minsLeft = Math.ceil(secsLeft / 60);
+    playSound('cooldown');
+    ledFlash(minsLeft + 'MIN', 'error', 1800);
+    return;
+  }
+
   if (inputBuf.length >= INPUT_LEN) return;
+
+  playSound('digit');
 
   inputBuf += digit;
   ledSet(inputBuf.padEnd(INPUT_LEN, '_'));
@@ -277,16 +319,45 @@ async function submitSelection(albumNum, songNum) {
     const data = await res.json();
 
     if (!res.ok) {
-      const code = (data.error || 'ERR ').slice(0, 4).toUpperCase().padEnd(4, ' ');
-      ledFlash(code, 'error', 2200);
+      if (data.cooldown) {
+        startCooldown(data.cooldown_seconds);
+        const mins = Math.ceil(data.cooldown_seconds / 60);
+        ledFlash(mins + 'MIN', 'error', 2200);
+      } else {
+        const code = (data.error || 'ERR ').slice(0, 4).toUpperCase().padEnd(4, ' ');
+        ledFlash(code, 'error', 2200);
+      }
       return;
     }
 
+    playSound('accept');
     ledFlash('THKU', 'ok', 1600);
+    if (data.cooldown_seconds > 0) startCooldown(data.cooldown_seconds);
 
   } catch {
     ledFlash('ERR ', 'error', 2200);
   }
+}
+
+/* ── Cooldown helpers ────────────────────────────────────────────────────── */
+
+function startCooldown(secondsRemaining) {
+  clearTimeout(cooldownTimer);
+  cooldownEndsAt = Date.now() + secondsRemaining * 1000;
+  cooldownTimer  = setTimeout(onCooldownEnd, secondsRemaining * 1000);
+}
+
+function onCooldownEnd() {
+  cooldownEndsAt = null;
+  cooldownTimer  = null;
+  // Fetch restored credit count from server, then flash "+XX" in green
+  fetch('/api/status')
+    .then(r => r.json())
+    .then(d => {
+      const n = String(d.max_credits || d.credits || 0).padStart(2, '0');
+      ledFlash('+' + n, 'ok', 1000);
+    })
+    .catch(() => ledFlash('+  ', 'ok', 1000));
 }
 
 /* ── LED helpers ─────────────────────────────────────────────────────────── */
