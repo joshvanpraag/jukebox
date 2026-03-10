@@ -64,46 +64,19 @@
   <div class="viewing-window">
     <div class="chrome-frame">
 
-      <!--
-        Two spindle sides, separated by the chrome centre post.
-        Each side clips its panels so 3D flip animations never cross the post.
 
-        Left side:   #panel-ll (back stack) + #panel-lr (front, flips)
-        Right side:  #panel-rl (front, flips) + #panel-rr (back stack)
-      -->
-
-      <div class="spindle-side left-side">
-        <div class="jk-panel panel-ll" id="panel-ll">
-          <div class="panel-grid panel-grid-back" id="grid-ll-back"></div>
-          <div class="panel-flipper" id="flipper-ll">
-            <div class="panel-grid" id="grid-ll"></div>
-          </div>
-        </div>
-
-        <div class="jk-panel panel-lr" id="panel-lr">
-          <div class="panel-grid panel-grid-back" id="grid-lr-back"></div>
-          <div class="panel-flipper" id="flipper-lr">
-            <div class="panel-grid" id="grid-lr"></div>
-          </div>
-        </div>
+      <div class="jk-side side-left">
+        <div class="panel-grid" id="grid-left"></div>
       </div>
 
       <div class="spindle-post"></div>
 
-      <div class="spindle-side right-side">
-        <div class="jk-panel panel-rl" id="panel-rl">
-          <div class="panel-grid panel-grid-back" id="grid-rl-back"></div>
-          <div class="panel-flipper" id="flipper-rl">
-            <div class="panel-grid" id="grid-rl"></div>
-          </div>
-        </div>
+      <div class="jk-side side-right">
+        <div class="panel-grid panel-back" id="grid-right-back"></div>
+      </div>
 
-        <div class="jk-panel panel-rr" id="panel-rr">
-          <div class="panel-grid panel-grid-back" id="grid-rr-back"></div>
-          <div class="panel-flipper" id="flipper-rr">
-            <div class="panel-grid" id="grid-rr"></div>
-          </div>
-        </div>
+      <div class="flipper-main" id="flipper-main">
+        <div class="panel-grid" id="grid-flipper"></div>
       </div>
 
     </div><!-- .chrome-frame -->

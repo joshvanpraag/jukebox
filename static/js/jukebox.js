@@ -1,28 +1,45 @@
 /**
  * jukebox.js — AMI Rowe Laserstar-style CD jukebox frontend
  *
- * Each panel has two layers:
- *   back grid  — static, always visible underneath
- *   flipper    — the element that animates (contains the front grid)
+ * Single flipper element that animates across the full viewing window.
  *
- * Forward navigation (right arrow):
- *   LR and RL flippers exit (showing current content flipping away).
- *   Their back grids are pre-filled with the next page's LR/RL content,
- *   so that content is already visible behind the flip.
- *   LL and RR flippers enter as the "other side" of the flip.
- *   Their back grids still hold the current page's LL/RR content,
- *   which stays visible behind the entering flipper.
+ * Forward (right arrow) — two 350 ms phases:
+ *   Phase 1: flipper at right (left-center pivot) sweeps right edge toward viewer,
+ *            revealing grid-right-back (next-right) behind it.
+ *   Phase 2: flipper teleports to left (right-center pivot) and sweeps in from
+ *            the post, carrying next-left content over the static left panel.
  *
- * Backward navigation (left arrow) is the exact spatial inverse.
+ * Backward (left arrow) — mirror:
+ *   Setup:   flipper moves to left carrying current-left; grid-left is silently
+ *            updated to prev-left while hidden under the flipper.
+ *   Phase 1: flipper at left (right-center pivot) sweeps left edge toward viewer,
+ *            revealing the updated grid-left (prev-left).
+ *   Phase 2: flipper teleports to right (left-center pivot) and sweeps in from
+ *            the post, carrying prev-right content over the static right back panel.
  */
 
 'use strict';
 
 /* ── Constants ───────────────────────────────────────────────────────────── */
 
-const ALBUMS_PER_PAGE = 12;
+const ALBUMS_PER_PAGE = 6;
 const ANIM_MS         = 350;
 const INPUT_LEN       = 4;
+
+/* ── Image cache ─────────────────────────────────────────────────────────── */
+
+const imageCache = new Set();
+
+function preloadPage(pageIndex) {
+  const base = pageIndex * ALBUMS_PER_PAGE;
+  albums.slice(base, base + ALBUMS_PER_PAGE).forEach(a => {
+    if (a && a.has_art && !imageCache.has(a.number)) {
+      const img = new Image();
+      img.onload = () => imageCache.add(a.number);
+      img.src = `/album-art/${a.number}`;
+    }
+  });
+}
 
 /* ── Sound engine ────────────────────────────────────────────────────────── */
 
@@ -63,6 +80,8 @@ async function init() {
     renderPanels();
     syncBackGrids();
     updatePageDisplay();
+    preloadPage(0);
+    preloadPage(1);
   } catch (err) {
     ledSet('ERR ', 'error');
     console.error('Failed to load albums:', err);
@@ -99,20 +118,15 @@ function renderPanels() {
   const base = currentPage * ALBUMS_PER_PAGE;
   const page = albums.slice(base, base + ALBUMS_PER_PAGE);
 
-  fillGrid('grid-ll', page.slice(0, 3));
-  fillGrid('grid-lr', page.slice(3, 6));
-  fillGrid('grid-rl', page.slice(6, 9));
-  fillGrid('grid-rr', page.slice(9, 12));
+  fillGrid('grid-left',    page.slice(0, 3));
+  fillGrid('grid-flipper', page.slice(3, 6));
 }
 
 function syncBackGrids() {
   const base = currentPage * ALBUMS_PER_PAGE;
   const page = albums.slice(base, base + ALBUMS_PER_PAGE);
 
-  fillGrid('grid-ll-back', page.slice(0, 3));
-  fillGrid('grid-lr-back', page.slice(3, 6));
-  fillGrid('grid-rl-back', page.slice(6, 9));
-  fillGrid('grid-rr-back', page.slice(9, 12));
+  fillGrid('grid-right-back', page.slice(3, 6));
 }
 
 function fillGrid(id, subset) {
@@ -182,9 +196,15 @@ function buildTile(album) {
 
   if (album.has_art) {
     const img = document.createElement('img');
-    img.src     = `/album-art/${album.number}`;
-    img.alt     = album.name;
-    img.loading = 'lazy';
+    img.alt = album.name;
+    if (imageCache.has(album.number)) {
+      img.src = `/album-art/${album.number}`;
+      img.classList.add('loaded');
+    } else {
+      img.onload = () => { img.classList.add('loaded'); imageCache.add(album.number); };
+      img.onerror = () => img.classList.add('loaded');
+      img.src = `/album-art/${album.number}`;
+    }
     art.appendChild(img);
   } else {
     const ph = document.createElement('div');
@@ -200,94 +220,129 @@ function buildTile(album) {
 
 /* ── Navigation & flip animation ─────────────────────────────────────────── */
 
+/*
+ * Single-flipper page turn. Two phases, each 350 ms.
+ *
+ * Forward (right arrow):
+ *   Phase 1 — flipper at right, left-center pivot, rotateY(0 → -90°).
+ *             grid-right-back is pre-filled with next-right and revealed.
+ *   Phase 2 — flipper teleports to left, right-center pivot, rotateY(-90° → 0°).
+ *             grid-flipper filled with next-left; sweeps over static grid-left.
+ *   End     — grid-left updated (hidden under flipper), flipper reset to right
+ *             with new right content.
+ *
+ * Backward (left arrow):
+ *   Setup   — flipper content and position swap to left in the same paint frame
+ *             as grid-left is updated to prev-left (hidden under flipper).
+ *   Phase 1 — flipper at left, right-center pivot, rotateY(0 → +90°).
+ *             Reveals updated grid-left (prev-left) as flipper sweeps away.
+ *   Phase 2 — flipper teleports to right, left-center pivot, rotateY(+90° → 0°).
+ *             grid-flipper filled with prev-right; sweeps over static grid-right-back.
+ *   End     — flipper reset (content already correct).
+ */
 function navigate(dir) {
   if (isAnimating) return;
 
   const target = currentPage + dir;
   if (target < 0 || target >= totalPages) return;
 
+  preloadPage(target);
   playSound('arrow');
-
   isAnimating = true;
 
-  const flipLL = document.getElementById('flipper-ll');
-  const flipLR = document.getElementById('flipper-lr');
-  const flipRL = document.getElementById('flipper-rl');
-  const flipRR = document.getElementById('flipper-rr');
-
-  // Compute next page content for pre-filling back grids.
+  const flipper  = document.getElementById('flipper-main');
   const nextBase = target * ALBUMS_PER_PAGE;
   const nextPage = albums.slice(nextBase, nextBase + ALBUMS_PER_PAGE);
+  const curBase  = currentPage * ALBUMS_PER_PAGE;
+  const curPage  = albums.slice(curBase, curBase + ALBUMS_PER_PAGE);
 
   if (dir > 0) {
-    /*
-     * Phase 1 — LR and RL flippers exit toward the viewer.
-     * Pre-fill their back grids with the next page's content so it is
-     * already visible behind the flipper as it sweeps away.
-     */
-    fillGrid('grid-lr-back', nextPage.slice(3, 6));
-    fillGrid('grid-rl-back', nextPage.slice(6, 9));
-    flipLR.classList.add('anim-lr-exit-fwd');
-    flipRL.classList.add('anim-rl-exit-fwd');
+    /* ── FORWARD ──────────────────────────────────────────────────────── */
+
+    // Pre-fill back panel with next-right (will be revealed during phase 1).
+    fillGrid('grid-right-back', nextPage.slice(3, 6));
+    // grid-flipper already shows curPage[3..5] from resting state.
+
+    // Phase 1: flipper exits right side.
+    flipper.classList.remove('at-left');
+    flipper.classList.add('anim-fwd-p1');
+
+    setTimeout(() => {
+      // Midpoint: swap content + reposition to left.
+      // Hide while teleporting so the position jump is invisible.
+      flipper.style.visibility = 'hidden';
+      flipper.className = 'flipper-main at-left';   // right-center pivot, left position
+      fillGrid('grid-flipper', nextPage.slice(0, 3)); // next-left
+
+      requestAnimationFrame(() => {
+        flipper.style.visibility = '';
+        flipper.classList.add('anim-fwd-p2');
+
+        setTimeout(() => {
+          // End: flipper now covers grid-left. Update grid-left while hidden.
+          currentPage = target;
+          const newPage = albums.slice(currentPage * ALBUMS_PER_PAGE, currentPage * ALBUMS_PER_PAGE + ALBUMS_PER_PAGE);
+
+          fillGrid('grid-left', newPage.slice(0, 3));  // now hidden under flipper
+
+          // Reset flipper to right side with new right content.
+          flipper.style.visibility = 'hidden';
+          flipper.className = 'flipper-main';
+          fillGrid('grid-flipper', newPage.slice(3, 6));
+
+          requestAnimationFrame(() => {
+            flipper.style.visibility = '';
+            updatePageDisplay();
+            syncBackGrids();
+            isAnimating = false;
+          });
+        }, ANIM_MS);
+      });
+    }, ANIM_MS);
+
   } else {
-    fillGrid('grid-ll-back', nextPage.slice(0, 3));
-    fillGrid('grid-rr-back', nextPage.slice(9, 12));
-    flipLL.classList.add('anim-ll-exit-bwd');
-    flipRR.classList.add('anim-rr-exit-bwd');
-  }
+    /* ── BACKWARD ─────────────────────────────────────────────────────── */
 
-  setTimeout(() => {
-    // Reset all flippers to base state.
-    flipLL.className = 'panel-flipper';
-    flipLR.className = 'panel-flipper';
-    flipRL.className = 'panel-flipper';
-    flipRR.className = 'panel-flipper';
+    // In the same paint frame: move flipper to left showing current-left,
+    // and update grid-left to prev-left (hidden under the flipper).
+    // grid-right-back already holds curPage[3..5] from the last syncBackGrids.
+    fillGrid('grid-flipper', curPage.slice(0, 3));   // match current-left visually
+    flipper.className = 'flipper-main at-left';       // right-center pivot, left position
+    fillGrid('grid-left', nextPage.slice(0, 3));     // prev-left (hidden under flipper)
 
-    // Advance page — updates all front grids.
-    currentPage = target;
-    renderPanels();
-    updatePageDisplay();
-
-    /*
-     * Phase 2 — the entering flippers animate in as the "other side".
-     * Their back grids still hold the old page content, which remains
-     * visible behind the entering flipper — no empty area.
-     *
-     * Hide the entering flippers synchronously (same paint batch as
-     * renderPanels) so their new content never flashes at 0° before
-     * the animation CSS positions them at 90°.
-     */
-    if (dir > 0) {
-      flipLL.style.visibility = 'hidden';
-      flipRR.style.visibility = 'hidden';
-    } else {
-      flipLR.style.visibility = 'hidden';
-      flipRL.style.visibility = 'hidden';
-    }
-
+    // Phase 1: flipper exits left side, revealing the updated grid-left.
     requestAnimationFrame(() => {
-      if (dir > 0) {
-        flipLL.style.visibility = '';
-        flipRR.style.visibility = '';
-        flipLL.classList.add('anim-ll-enter-fwd');
-        flipRR.classList.add('anim-rr-enter-fwd');
-      } else {
-        flipLR.style.visibility = '';
-        flipRL.style.visibility = '';
-        flipLR.classList.add('anim-lr-enter-bwd');
-        flipRL.classList.add('anim-rl-enter-bwd');
-      }
+      flipper.classList.add('anim-bwd-p1');
 
       setTimeout(() => {
-        flipLL.className = 'panel-flipper';
-        flipLR.className = 'panel-flipper';
-        flipRL.className = 'panel-flipper';
-        flipRR.className = 'panel-flipper';
-        syncBackGrids();
-        isAnimating = false;
+        // Midpoint: swap content + reposition to right.
+        flipper.style.visibility = 'hidden';
+        flipper.className = 'flipper-main';            // left-center pivot, right position
+        fillGrid('grid-flipper', nextPage.slice(3, 6)); // prev-right
+
+        requestAnimationFrame(() => {
+          flipper.style.visibility = '';
+          flipper.classList.add('anim-bwd-p2');
+
+          setTimeout(() => {
+            // End: flipper covers grid-right-back with prev-right content.
+            currentPage = target;
+
+            // Clean up: reset flipper class (content is already correct).
+            flipper.style.visibility = 'hidden';
+            flipper.className = 'flipper-main';
+
+            requestAnimationFrame(() => {
+              flipper.style.visibility = '';
+              updatePageDisplay();
+              syncBackGrids();
+              isAnimating = false;
+            });
+          }, ANIM_MS);
+        });
       }, ANIM_MS);
     });
-  }, ANIM_MS);
+  }
 }
 
 /* ── Keypad input ────────────────────────────────────────────────────────── */

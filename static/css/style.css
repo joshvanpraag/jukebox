@@ -294,6 +294,7 @@ html, body {
 .chrome-frame {
   height: 100%;
   display: flex;
+  position: relative;
   background: #181818;
   border: 5px solid #2a2a2a;
   border-radius: 3px;
@@ -325,63 +326,65 @@ html, body {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   PANELS
-   Four equal-width vertical panels, each holding one column of 3 album tiles.
+   PANELS — single-flipper design
+   ─────────────────────────────────────────────────────────────────────────
+   Layout:
+     .side-left   — static left panel  (grid-left)
+     [spindle-post]
+     .side-right  — static right back  (grid-right-back, revealed on fwd nav)
+     .flipper-main — absolute, normally covers right side; teleports to left
+                     side (via .at-left) for the first phase of backward nav.
 
-   Layout (left → right):
-     #panel-ll  static
-     #panel-lr  flips — transform-origin: left edge
-     [post]
-     #panel-rl  flips — transform-origin: right edge
-     #panel-rr  static
+   Forward navigation (right arrow) — two phases:
+     Phase 1: flipper at right, left-center pivot → rotateY(0 → -90°)
+              Right edge sweeps toward viewer; grid-right-back is revealed.
+     Phase 2: flipper at left, right-center pivot → rotateY(-90° → 0°)
+              New content enters from the post, sweeping over grid-left.
+
+   Backward navigation (left arrow) — mirror:
+     Phase 1: flipper at left, right-center pivot → rotateY(0 → +90°)
+              Left edge sweeps toward viewer; grid-left is revealed (already
+              updated to prev-left while the flipper covered it).
+     Phase 2: flipper at right, left-center pivot → rotateY(+90° → 0°)
+              Prev-right content enters from the post, sweeping over the
+              static right back panel.
+
+   perspective() is inlined in keyframes to avoid the Safari bug where
+   overflow:hidden on an ancestor flattens descendant 3-D transforms.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/*
- * Each spindle side is a flex child of .chrome-frame.
- * overflow: hidden clips 3D-transformed flippers to this half of the screen
- * so animations never visually cross the centre post.
- */
-.spindle-side {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  overflow: hidden;
-  position: relative;
-}
-
-.jk-panel {
+.jk-side {
   flex: 1;
   min-width: 0;
   position: relative;
-  z-index: 1;
 }
 
-/*
- * Each panel contains two layers:
- *   .panel-grid-back  — static, always visible underneath (position: absolute)
- *   .panel-flipper    — the element that actually animates (in-flow, on top)
- *     └ .panel-grid   — front content inside the flipper
- *
- * Transform-origin lives on the flipper so only the front layer rotates.
- * The back layer stays put and is revealed as the flipper sweeps away.
- */
-.panel-grid-back {
+/* Back layer inside .side-right — sits behind the flipper at rest */
+.panel-back {
   position: absolute;
   inset: 0;
 }
 
-.panel-flipper {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  z-index: 1;
+/*
+ * Flipper: absolutely positioned in .chrome-frame.
+ * Resting state: covers the right half (right:0, left-center pivot).
+ */
+.flipper-main {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: calc(50% - 11px);
+  transform-origin: left center;
+  z-index: 5;
 }
 
-/* Transform-origin per spindle side — applied to the flipper, not the panel */
-.panel-ll .panel-flipper { transform-origin: right center; }
-.panel-lr .panel-flipper { transform-origin: left center;  }
-.panel-rl .panel-flipper { transform-origin: right center; }
-.panel-rr .panel-flipper { transform-origin: left center;  }
+/* Repositioned to left half for backward-navigation phase 1 */
+.flipper-main.at-left {
+  left: 0;
+  right: auto;
+  transform-origin: right center;
+}
 
 /* ── 1-column × 3-row grid inside each panel ─────────────────────────────── */
 .panel-grid {
@@ -394,114 +397,33 @@ html, body {
   background: #111;  /* visible as the thin gap between tiles */
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   PANEL FLIP ANIMATIONS
-   ─────────────────────────────────────────────────────────────────────────
-   perspective() is inlined in each keyframe — this avoids Safari's bug where
-   overflow:hidden on an ancestor flattens descendant 3-D transforms.
+/* ── Flip animation keyframes ─────────────────────────────────────────────── */
 
-   For LR (transform-origin: left center):
-     Navigate forward  → rotateY(0 → +90°): right edge folds INTO screen toward LL
-     Content swaps at edge-on.
-     Navigate forward enter → rotateY(-90° → 0): unfolding back from LL's side,
-       new content reveals as LR returns to its normal position.
-
-   For RL (transform-origin: right center):
-     Mirror of LR — rotateY signs are negated.
-
-   Navigate BACKWARD reverses exit/enter keyframes.
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-/* LR — forward navigation (right edge rotates toward viewer) */
-@keyframes lr-exit-fwd {
+/* Fwd P1: right edge exits toward viewer (left-center pivot) */
+@keyframes fwd-p1 {
   from { transform: perspective(900px) rotateY(0deg);   }
   to   { transform: perspective(900px) rotateY(-90deg); }
 }
-@keyframes lr-enter-fwd {
-  from { transform: perspective(900px) rotateY(90deg);  }
-  to   { transform: perspective(900px) rotateY(0deg);   }
+/* Fwd P2: new content continues rotation toward viewer (right-center pivot, left position) */
+@keyframes fwd-p2 {
+  from { transform: perspective(900px) rotateY(90deg); }
+  to   { transform: perspective(900px) rotateY(0deg);  }
 }
-
-/* LR — backward navigation (right edge rotates away from viewer) */
-@keyframes lr-exit-bwd {
-  from { transform: perspective(900px) rotateY(0deg);   }
-  to   { transform: perspective(900px) rotateY(90deg);  }
-}
-@keyframes lr-enter-bwd {
-  from { transform: perspective(900px) rotateY(-90deg); }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-
-/* RL — forward navigation (left edge rotates toward viewer) */
-@keyframes rl-exit-fwd {
-  from { transform: perspective(900px) rotateY(0deg);   }
-  to   { transform: perspective(900px) rotateY(90deg);  }
-}
-@keyframes rl-enter-fwd {
-  from { transform: perspective(900px) rotateY(-90deg); }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-
-/* RL — backward navigation (left edge rotates away from viewer) */
-@keyframes rl-exit-bwd {
-  from { transform: perspective(900px) rotateY(0deg);   }
-  to   { transform: perspective(900px) rotateY(-90deg); }
-}
-@keyframes rl-enter-bwd {
-  from { transform: perspective(900px) rotateY(90deg);  }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-
-/* Animation utility classes applied by JS */
-.anim-lr-exit-fwd  { animation: lr-exit-fwd  350ms ease-in  forwards; }
-.anim-lr-enter-fwd { animation: lr-enter-fwd 350ms ease-out forwards; }
-.anim-lr-exit-bwd  { animation: lr-exit-bwd  350ms ease-in  forwards; }
-.anim-lr-enter-bwd { animation: lr-enter-bwd 350ms ease-out forwards; }
-
-.anim-rl-exit-fwd  { animation: rl-exit-fwd  350ms ease-in  forwards; }
-.anim-rl-enter-fwd { animation: rl-enter-fwd 350ms ease-out forwards; }
-.anim-rl-exit-bwd  { animation: rl-exit-bwd  350ms ease-in  forwards; }
-.anim-rl-enter-bwd { animation: rl-enter-bwd 350ms ease-out forwards; }
-
-/* LL — enter only (horizontal mirror of LR exit, right-edge pivot) */
-@keyframes ll-enter-fwd {
-  from { transform: perspective(900px) rotateY(90deg);  }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-@keyframes ll-enter-bwd {
-  from { transform: perspective(900px) rotateY(-90deg); }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-
-/* RR — enter only (horizontal mirror of RL exit, left-edge pivot) */
-@keyframes rr-enter-fwd {
-  from { transform: perspective(900px) rotateY(-90deg); }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-@keyframes rr-enter-bwd {
-  from { transform: perspective(900px) rotateY(90deg);  }
-  to   { transform: perspective(900px) rotateY(0deg);   }
-}
-
-.anim-ll-enter-fwd { animation: ll-enter-fwd 350ms ease-out forwards; }
-.anim-ll-enter-bwd { animation: ll-enter-bwd 350ms ease-out forwards; }
-.anim-rr-enter-fwd { animation: rr-enter-fwd 350ms ease-out forwards; }
-.anim-rr-enter-bwd { animation: rr-enter-bwd 350ms ease-out forwards; }
-
-/* LL — exit backward (left edge toward viewer, right-center pivot) */
-@keyframes ll-exit-bwd {
+/* Bwd P1: left edge exits toward viewer (right-center pivot, left position) */
+@keyframes bwd-p1 {
   from { transform: perspective(900px) rotateY(0deg);  }
   to   { transform: perspective(900px) rotateY(90deg); }
 }
-
-/* RR — exit backward (right edge toward viewer, left-center pivot) */
-@keyframes rr-exit-bwd {
-  from { transform: perspective(900px) rotateY(0deg);   }
-  to   { transform: perspective(900px) rotateY(-90deg); }
+/* Bwd P2: prev-right continues rotation toward viewer (left-center pivot, right position) */
+@keyframes bwd-p2 {
+  from { transform: perspective(900px) rotateY(-90deg); }
+  to   { transform: perspective(900px) rotateY(0deg);   }
 }
 
-.anim-ll-exit-bwd { animation: ll-exit-bwd 350ms ease-in forwards; }
-.anim-rr-exit-bwd { animation: rr-exit-bwd 350ms ease-in forwards; }
+.anim-fwd-p1 { animation: fwd-p1 350ms ease-in  forwards; }
+.anim-fwd-p2 { animation: fwd-p2 350ms ease-out forwards; }
+.anim-bwd-p1 { animation: bwd-p1 350ms ease-in  forwards; }
+.anim-bwd-p2 { animation: bwd-p2 350ms ease-out forwards; }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ALBUM TILE
@@ -526,7 +448,7 @@ html, body {
   flex: 0 0 50%;
   display: flex;
   flex-direction: column;
-  padding: 5px 8px;
+  padding: 8px 12px;
   overflow: hidden;
   background: #f0e8d4;
   border-right: 1px solid #b09a70;
@@ -534,7 +456,7 @@ html, body {
 
 .album-num {
   font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif;
-  font-size: 1.15rem;
+  font-size: 1.6rem;
   font-weight: 900;
   color: #1a0a00;
   line-height: 1.1;
@@ -549,7 +471,7 @@ html, body {
 }
 
 .album-artist {
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: #5a3a08;
   white-space: nowrap;
@@ -559,7 +481,7 @@ html, body {
 }
 
 .album-name {
-  font-size: 0.62rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: #1a0800;
   white-space: nowrap;
@@ -576,22 +498,22 @@ html, body {
 
 .song-row {
   display: flex;
-  gap: 4px;
-  line-height: 1.35;
+  gap: 5px;
+  line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
 }
 
 .song-num {
   flex-shrink: 0;
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: #8a5a18;
-  min-width: 18px;
+  min-width: 22px;
 }
 
 .song-title {
-  font-size: 0.62rem;
+  font-size: 0.78rem;
   color: #1a0800;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -611,6 +533,12 @@ html, body {
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tile-art img.loaded {
+  opacity: 1;
 }
 
 .tile-art-placeholder {
@@ -621,7 +549,7 @@ html, body {
   background: linear-gradient(145deg, #221a10, #141008);
   color: #3a2a10;
   font-family: 'Arial Black', Arial, sans-serif;
-  font-size: 2.4rem;
+  font-size: 3.5rem;
   font-weight: 900;
   letter-spacing: -1px;
 }
