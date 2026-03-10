@@ -2,6 +2,10 @@
 
 A web-based jukebox inspired by the AMI Rowe Laserstar-style CD jukebox. Run it on a local machine and let anyone on your network browse albums, queue songs, and rock out — all through a browser.
 
+## Interface
+
+![Jukebox Interface](screenshots/interface.png)
+
 ## Running the Server
 
 ```
