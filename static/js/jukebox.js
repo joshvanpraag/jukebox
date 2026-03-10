@@ -22,7 +22,7 @@
 
 /* ── Constants ───────────────────────────────────────────────────────────── */
 
-const ALBUMS_PER_PAGE = 6;
+const ALBUMS_PER_PAGE = 4;
 const ANIM_MS         = 350;
 const INPUT_LEN       = 4;
 
@@ -118,22 +118,22 @@ function renderPanels() {
   const base = currentPage * ALBUMS_PER_PAGE;
   const page = albums.slice(base, base + ALBUMS_PER_PAGE);
 
-  fillGrid('grid-left',    page.slice(0, 3));
-  fillGrid('grid-flipper', page.slice(3, 6));
+  fillGrid('grid-left',    page.slice(0, 2));
+  fillGrid('grid-flipper', page.slice(2, 4));
 }
 
 function syncBackGrids() {
   const base = currentPage * ALBUMS_PER_PAGE;
   const page = albums.slice(base, base + ALBUMS_PER_PAGE);
 
-  fillGrid('grid-right-back', page.slice(3, 6));
+  fillGrid('grid-right-back', page.slice(2, 4));
 }
 
 function fillGrid(id, subset) {
   const grid = document.getElementById(id);
   if (!grid) return;
   grid.innerHTML = '';
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     grid.appendChild(buildTile(subset[i] ?? null));
   }
 }
@@ -260,8 +260,8 @@ function navigate(dir) {
     /* ── FORWARD ──────────────────────────────────────────────────────── */
 
     // Pre-fill back panel with next-right (will be revealed during phase 1).
-    fillGrid('grid-right-back', nextPage.slice(3, 6));
-    // grid-flipper already shows curPage[3..5] from resting state.
+    fillGrid('grid-right-back', nextPage.slice(2, 4));
+    // grid-flipper already shows curPage[2..3] from resting state.
 
     // Phase 1: flipper exits right side.
     flipper.classList.remove('at-left');
@@ -272,7 +272,7 @@ function navigate(dir) {
       // Hide while teleporting so the position jump is invisible.
       flipper.style.visibility = 'hidden';
       flipper.className = 'flipper-main at-left';   // right-center pivot, left position
-      fillGrid('grid-flipper', nextPage.slice(0, 3)); // next-left
+      fillGrid('grid-flipper', nextPage.slice(0, 2)); // next-left
 
       requestAnimationFrame(() => {
         flipper.style.visibility = '';
@@ -283,12 +283,12 @@ function navigate(dir) {
           currentPage = target;
           const newPage = albums.slice(currentPage * ALBUMS_PER_PAGE, currentPage * ALBUMS_PER_PAGE + ALBUMS_PER_PAGE);
 
-          fillGrid('grid-left', newPage.slice(0, 3));  // now hidden under flipper
+          fillGrid('grid-left', newPage.slice(0, 2));  // now hidden under flipper
 
           // Reset flipper to right side with new right content.
           flipper.style.visibility = 'hidden';
           flipper.className = 'flipper-main';
-          fillGrid('grid-flipper', newPage.slice(3, 6));
+          fillGrid('grid-flipper', newPage.slice(2, 4));
 
           requestAnimationFrame(() => {
             flipper.style.visibility = '';
@@ -306,9 +306,9 @@ function navigate(dir) {
     // In the same paint frame: move flipper to left showing current-left,
     // and update grid-left to prev-left (hidden under the flipper).
     // grid-right-back already holds curPage[3..5] from the last syncBackGrids.
-    fillGrid('grid-flipper', curPage.slice(0, 3));   // match current-left visually
+    fillGrid('grid-flipper', curPage.slice(0, 2));   // match current-left visually
     flipper.className = 'flipper-main at-left';       // right-center pivot, left position
-    fillGrid('grid-left', nextPage.slice(0, 3));     // prev-left (hidden under flipper)
+    fillGrid('grid-left', nextPage.slice(0, 2));     // prev-left (hidden under flipper)
 
     // Phase 1: flipper exits left side, revealing the updated grid-left.
     requestAnimationFrame(() => {
@@ -318,7 +318,7 @@ function navigate(dir) {
         // Midpoint: swap content + reposition to right.
         flipper.style.visibility = 'hidden';
         flipper.className = 'flipper-main';            // left-center pivot, right position
-        fillGrid('grid-flipper', nextPage.slice(3, 6)); // prev-right
+        fillGrid('grid-flipper', nextPage.slice(2, 4)); // prev-right
 
         requestAnimationFrame(() => {
           flipper.style.visibility = '';
@@ -491,6 +491,15 @@ async function refreshStatus() {
     }
   } catch { /* non-fatal */ }
 }
+
+/* ── Small-screen mode ───────────────────────────────────────────────────── */
+
+// React if admin toggles the setting in another tab
+window.addEventListener('storage', e => {
+  if (e.key === 'jukeboxSmallScreen') {
+    document.documentElement.classList.toggle('small-screen', e.newValue === '1');
+  }
+});
 
 /* ── Boot ────────────────────────────────────────────────────────────────── */
 

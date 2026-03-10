@@ -7,6 +7,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Jukebox</title>
   <link rel="stylesheet" href="/static/css/style.css">
+  <script>
+    // Apply small-screen class before first paint to avoid layout flash
+    if (localStorage.getItem('jukeboxSmallScreen') === '1') {
+      document.documentElement.classList.add('small-screen');
+    }
+  </script>
 </head>
 <body>
 
@@ -39,6 +45,7 @@
       <div class="arrow-row">
         <button class="kbtn kbtn-arrow" id="btn-prev" aria-label="Previous">&#9664;</button>
         <button class="kbtn kbtn-arrow" id="btn-next" aria-label="Next">&#9654;</button>
+        <button class="kbtn kbtn-admin" onclick="location.href='/admin'" aria-label="Admin">A</button>
       </div>
     </div>
 

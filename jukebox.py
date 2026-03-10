@@ -102,7 +102,7 @@ queue_lock = threading.Lock()
 # ── Album scanner ─────────────────────────────────────────────────────────────
 
 _DIR_RE      = re.compile(r"^(\d+)\s*[-–]\s*(.+)$")
-_DIR_ART_RE  = re.compile(r"^(.+?)\s*[-–]\s*(.+)$")
+_DIR_ART_RE  = re.compile(r"^(.+)\s*[-–]\s*(.+)$")
 _SONG_RE     = re.compile(r"^(\d+)\s*[-–]\s*(.+)$")
 _ART_NAMES = (
     "cover.jpg", "cover.jpeg", "cover.png",
@@ -553,8 +553,9 @@ def _admin_ok() -> bool:
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin_login():
-    if _admin_ok():
-        return redirect(url_for("admin_panel"))
+    # Always require password — clear any existing admin session on each visit
+    if request.method == "GET":
+        session.pop("admin", None)
     error = None
     if request.method == "POST":
         if request.form.get("password", "") == config.ADMIN_PASSWORD:
